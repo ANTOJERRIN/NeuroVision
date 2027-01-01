@@ -14,8 +14,11 @@ Features:
 
 from dotenv import load_dotenv
 import os
+from pathlib import Path
 
-load_dotenv()
+BASE_DIR = Path(__file__).resolve().parent
+
+load_dotenv(BASE_DIR / '.env')
 
 REQUIRED_ENV_VARS = [
     'FLASK_SECRET_KEY',
@@ -70,8 +73,8 @@ CORS(app, supports_credentials=True)
 app.secret_key = os.getenv('FLASK_SECRET_KEY')
 
 # Configuration
-app.config['UPLOAD_FOLDER'] = 'uploads'
-app.config['SCAN_HISTORY_FOLDER'] = 'scan_history'
+app.config['UPLOAD_FOLDER'] = str(BASE_DIR / 'uploads')
+app.config['SCAN_HISTORY_FOLDER'] = str(BASE_DIR / 'scan_history')
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max file size
 app.config['ALLOWED_EXTENSIONS'] = {'png', 'jpg', 'jpeg', 'tif', 'tiff'}
 app.config['USE_TTA'] = True  # Enable Test Time Augmentation for higher accuracy
@@ -134,7 +137,7 @@ db = None
 mongodb_init_attempted = False
 
 # File-based JSON storage fallback when MongoDB is not available
-STORAGE_FILE = 'neuroscan_data.json'
+STORAGE_FILE = str(BASE_DIR / 'neuroscan_data.json')
 
 def load_storage():
     """Load data from JSON file"""
@@ -265,11 +268,11 @@ def load_models():
         # Matches notebook: model.compile with label_smoothing and comprehensive metrics
         # ============================================================
         print("Loading primary classification model (ResNet-50)...")
-        with open('resnet-50-MRI.json', 'r') as json_file:
+        with open(str(BASE_DIR / 'resnet-50-MRI.json'), 'r') as json_file:
             json_savedModel = json_file.read()
         json_savedModel = json_savedModel.replace('"class_name": "Model"', '"class_name": "Functional"')
         classification_model = tf.keras.models.model_from_json(json_savedModel, custom_objects=custom_objects)
-        classification_model.load_weights('weights.hdf5')
+        classification_model.load_weights(str(BASE_DIR / 'weights.hdf5'))
         # Compile EXACTLY like notebook for consistent inference
         classification_model.compile(
             loss=tf.keras.losses.CategoricalCrossentropy(label_smoothing=0.1),
@@ -287,12 +290,12 @@ def load_models():
         # ============================================================
         # LOAD SECONDARY CLASSIFICATION MODEL (classifier-resnet-weights.keras)
         # ============================================================
-        if os.path.exists('classifier-resnet-weights.keras'):
+        if os.path.exists(str(BASE_DIR / 'classifier-resnet-weights.keras')):
             print("Loading secondary classification model...")
             try:
                 # Try loading the full model directly
                 secondary_classifier = tf.keras.models.load_model(
-                    'classifier-resnet-weights.keras',
+                    str(BASE_DIR / 'classifier-resnet-weights.keras'),
                     custom_objects=custom_objects
                 )
                 classification_models.append(('Classifier-ResNet', secondary_classifier))
@@ -300,14 +303,14 @@ def load_models():
             except Exception as e:
                 print(f"⚠ Could not load secondary classifier: {str(e)}")
                 # Try loading with JSON architecture if available
-                if os.path.exists('classifier-resnet-model.json'):
+                if os.path.exists(str(BASE_DIR / 'classifier-resnet-model.json')):
                     try:
-                        with open('classifier-resnet-model.json', 'r') as json_file:
+                        with open(str(BASE_DIR / 'classifier-resnet-model.json'), 'r') as json_file:
                             json_content = json_file.read()
                         if json_content.strip():  # Check if file is not empty
                             json_content = json_content.replace('"class_name": "Model"', '"class_name": "Functional"')
                             secondary_classifier = tf.keras.models.model_from_json(json_content, custom_objects=custom_objects)
-                            secondary_classifier.load_weights('classifier-resnet-weights.keras')
+                            secondary_classifier.load_weights(str(BASE_DIR / 'classifier-resnet-weights.keras'))
                             secondary_classifier.compile(
                                 loss='categorical_crossentropy',
                                 optimizer='adam',
@@ -323,11 +326,11 @@ def load_models():
         # Matches notebook: model_seg.compile with focal_tversky and comprehensive metrics
         # ============================================================
         print("Loading primary segmentation model (ResUNet-MRI)...")
-        with open('ResUNet-MRI.json', 'r') as json_file:
+        with open(str(BASE_DIR / 'ResUNet-MRI.json'), 'r') as json_file:
             json_savedModel = json_file.read()
         json_savedModel = json_savedModel.replace('"class_name": "Model"', '"class_name": "Functional"')
         segmentation_model = tf.keras.models.model_from_json(json_savedModel, custom_objects=custom_objects)
-        segmentation_model.load_weights('weights_seg.hdf5')
+        segmentation_model.load_weights(str(BASE_DIR / 'weights_seg.hdf5'))
         # Compile EXACTLY like notebook for consistent inference
         segmentation_model.compile(
             optimizer=tf.keras.optimizers.Adam(learning_rate=0.001),  # Same as notebook
@@ -346,16 +349,16 @@ def load_models():
         # ============================================================
         # LOAD SECONDARY SEGMENTATION MODEL (ResUNet-model)
         # ============================================================
-        if os.path.exists('ResUNet-model.json'):
+        if os.path.exists(str(BASE_DIR / 'ResUNet-model.json')):
             print("Loading secondary segmentation model...")
             try:
-                with open('ResUNet-model.json', 'r') as json_file:
+                with open(str(BASE_DIR / 'ResUNet-model.json'), 'r') as json_file:
                     json_savedModel = json_file.read()
                 json_savedModel = json_savedModel.replace('"class_name": "Model"', '"class_name": "Functional"')
                 secondary_segmentation = tf.keras.models.model_from_json(json_savedModel, custom_objects=custom_objects)
                 # Use same weights if no separate weights file exists
-                if os.path.exists('weights_seg.hdf5'):
-                    secondary_segmentation.load_weights('weights_seg.hdf5')
+                if os.path.exists(str(BASE_DIR / 'weights_seg.hdf5')):
+                    secondary_segmentation.load_weights(str(BASE_DIR / 'weights_seg.hdf5'))
                     # Compile EXACTLY like notebook
                     secondary_segmentation.compile(
                         optimizer=tf.keras.optimizers.Adam(learning_rate=0.001),
